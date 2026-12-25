@@ -899,10 +899,11 @@ namespace QuantConnect.Orders.Fills
             if (subscribedTypes.Contains(typeof(QuoteBar)))
             {
                 var quoteBar = asset.Cache.GetData<QuoteBar>();
-                if (quoteBar != null)
+                // skip one-sided quote bars without an ask side: QuoteBar.Close would be the bid close
+                if (quoteBar?.Ask != null)
                 {
                     endTime = quoteBar.EndTime;
-                    return quoteBar.Ask?.Close ?? quoteBar.Close;
+                    return quoteBar.Ask.Close;
                 }
             }
 
@@ -958,10 +959,11 @@ namespace QuantConnect.Orders.Fills
             if (subscribedTypes.Contains(typeof(QuoteBar)))
             {
                 var quoteBar = asset.Cache.GetData<QuoteBar>();
-                if (quoteBar != null)
+                // skip one-sided quote bars without a bid side: QuoteBar.Close would be the ask close
+                if (quoteBar?.Bid != null)
                 {
                     endTime = quoteBar.EndTime;
-                    return quoteBar.Bid?.Close ?? quoteBar.Close;
+                    return quoteBar.Bid.Close;
                 }
             }
 

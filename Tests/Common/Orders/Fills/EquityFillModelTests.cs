@@ -1538,6 +1538,69 @@ namespace QuantConnect.Tests.Common.Orders.Fills
             Assert.AreEqual(OrderStatus.Filled, fill.Status);
         }
 
+        // Issue #10376: a one-sided QuoteBar has QuoteBar.Close equal to the close of whichever side is present.
+        // A market sell must not fill at the ask close of an ask-only bar, and a market buy must not fill at the
+        // bid close of a bid-only bar; the fill should fall back to the trade bar instead.
+        [TestCase(OrderDirection.Sell, false)]
+        [TestCase(OrderDirection.Buy, true)]
+        public void MarketOrderDoesNotFillAtOppositeSideOfOneSidedQuoteBar(OrderDirection direction, bool bidOnly)
+        {
+            var configTradeBar = CreateTradeBarConfig(Symbols.SPY);
+            var configQuoteBar = new SubscriptionDataConfig(configTradeBar, typeof(QuoteBar));
+            var configProvider = new MockSubscriptionDataConfigProvider(configQuoteBar);
+            configProvider.SubscriptionDataConfigs.Add(configTradeBar);
+            var equity = CreateEquity(configTradeBar);
+
+            var orderTime = Noon.ConvertToUtc(equity.Exchange.TimeZone);
+            var barTime = Noon.AddMinutes(-1);
+            var model = (EquityFillModel)equity.FillModel;
+            var quantity = direction == OrderDirection.Buy ? 100 : -100;
+            var order = new MarketOrder(Symbols.SPY, quantity, orderTime);
+            var parameters = new FillModelParameters(equity, order, configProvider, Time.OneHour, null);
+
+            const decimal tradeClose = 405.355m;
+            equity.SetMarketPrice(new TradeBar(barTime, Symbols.SPY, 403.40m, 407.37m, 403.40m, tradeClose, 1697));
+
+            var oneSidedBar = new Bar(408.29m, 408.29m, 408.29m, 408.29m);
+            var quoteBar = bidOnly
+                ? new QuoteBar(barTime, Symbols.SPY, oneSidedBar, 0, null, 0)
+                : new QuoteBar(barTime, Symbols.SPY, null, 0, oneSidedBar, 0);
+            equity.SetMarketPrice(quoteBar);
+
+            var fill = model.Fill(parameters).Single();
+            Assert.AreEqual(order.Quantity, fill.FillQuantity);
+            Assert.AreEqual(OrderStatus.Filled, fill.Status);
+            Assert.AreEqual(tradeClose, fill.FillPrice);
+        }
+
+        // Control for the one-sided case: a two-sided QuoteBar still fills a buy at the ask close and a sell at the bid close.
+        [TestCase(OrderDirection.Sell, 405.10)]
+        [TestCase(OrderDirection.Buy, 408.29)]
+        public void MarketOrderFillsAtOwnSideOfTwoSidedQuoteBar(OrderDirection direction, double expectedPrice)
+        {
+            var configTradeBar = CreateTradeBarConfig(Symbols.SPY);
+            var configQuoteBar = new SubscriptionDataConfig(configTradeBar, typeof(QuoteBar));
+            var configProvider = new MockSubscriptionDataConfigProvider(configQuoteBar);
+            configProvider.SubscriptionDataConfigs.Add(configTradeBar);
+            var equity = CreateEquity(configTradeBar);
+
+            var orderTime = Noon.ConvertToUtc(equity.Exchange.TimeZone);
+            var barTime = Noon.AddMinutes(-1);
+            var model = (EquityFillModel)equity.FillModel;
+            var quantity = direction == OrderDirection.Buy ? 100 : -100;
+            var order = new MarketOrder(Symbols.SPY, quantity, orderTime);
+            var parameters = new FillModelParameters(equity, order, configProvider, Time.OneHour, null);
+
+            equity.SetMarketPrice(new TradeBar(barTime, Symbols.SPY, 403.40m, 407.37m, 403.40m, 405.355m, 1697));
+            equity.SetMarketPrice(new QuoteBar(barTime, Symbols.SPY,
+                new Bar(405.10m, 405.10m, 405.10m, 405.10m), 0,
+                new Bar(408.29m, 408.29m, 408.29m, 408.29m), 0));
+
+            var fill = model.Fill(parameters).Single();
+            Assert.AreEqual(OrderStatus.Filled, fill.Status);
+            Assert.AreEqual((decimal)expectedPrice, fill.FillPrice);
+        }
+
         private Equity CreateEquity(SubscriptionDataConfig config)
         {
             var equity = new Equity(
