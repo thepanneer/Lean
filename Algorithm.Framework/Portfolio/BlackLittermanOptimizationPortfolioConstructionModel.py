@@ -83,6 +83,12 @@ class BlackLittermanOptimizationPortfolioConstructionModel(PortfolioConstruction
     def determine_target_percent(self, last_active_insights):
         targets = {}
 
+        # Validate before building views, which would otherwise fail silently on a missing magnitude.
+        for insight in last_active_insights:
+            if insight.magnitude is None:
+                self.algorithm.set_run_time_error(ArgumentNullException('BlackLittermanOptimizationPortfolioConstructionModel does not accept \'None\' as Insight.magnitude. Please make sure your Alpha Model is generating Insights with the Magnitude property set.'))
+                return targets
+
         # Get view vectors
         p, q = self.get_views(last_active_insights)
         if p is not None:

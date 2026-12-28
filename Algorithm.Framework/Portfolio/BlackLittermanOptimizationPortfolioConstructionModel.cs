@@ -249,6 +249,16 @@ namespace QuantConnect.Algorithm.Framework.Portfolio
         {
             var targets = new Dictionary<Insight, double>();
 
+            // Validate before building views, which would otherwise fail silently on a missing magnitude.
+            foreach (var insight in activeInsights)
+            {
+                if (insight.Magnitude == null)
+                {
+                    Algorithm.SetRunTimeError(new ArgumentNullException("BlackLittermanOptimizationPortfolioConstructionModel does not accept 'null' as Insight.Magnitude. Please make sure your Alpha Model is generating Insights with the Magnitude property set."));
+                    return targets;
+                }
+            }
+
             if (TryGetViews(activeInsights, out var P, out var Q))
             {
                 // Updates the ReturnsSymbolData with insights

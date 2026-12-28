@@ -95,6 +95,29 @@ namespace QuantConnect.Tests.Algorithm.Framework.Portfolio
         [Test]
         [TestCase(Language.CSharp)]
         [TestCase(Language.Python)]
+        public void MissingMagnitudeSetsRuntimeError(Language language)
+        {
+            SetPortfolioConstruction(language);
+            Clear();
+
+            var missing = Insight.Price(GetSymbol("CAN"), Time.OneDay, InsightDirection.Up, sourceModel: "View 1");
+            missing.GeneratedTimeUtc = _algorithm.UtcTime;
+            missing.CloseTimeUtc = _algorithm.UtcTime.Add(missing.Period);
+            var insights = new[] { GetInsight("View 1", "USA", 0.01), missing };
+            _algorithm.Insights.Add(missing);
+
+            var targets = _algorithm.PortfolioConstruction.CreateTargets(_algorithm, insights);
+
+            Assert.AreEqual(0, targets.Count());
+            Assert.IsNotNull(_algorithm.RunTimeError);
+            Assert.IsInstanceOf<ArgumentNullException>(_algorithm.RunTimeError);
+            StringAssert.Contains("Insight.", _algorithm.RunTimeError.Message);
+
+        }
+
+        [Test]
+        [TestCase(Language.CSharp)]
+        [TestCase(Language.Python)]
         public void OneViewTest(Language language)
         {
             SetPortfolioConstruction(language);
